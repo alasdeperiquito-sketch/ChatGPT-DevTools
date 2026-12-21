@@ -13,7 +13,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+import uvicorn
 from mcp.server.fastmcp import FastMCP
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request as StarletteRequest
+from starlette.responses import JSONResponse
 
 mcp = FastMCP(
     "ChatGPT DevTools",
@@ -25,6 +29,30 @@ mcp = FastMCP(
 
 GITHUB_API = "https://api.github.com"
 TOKEN_TTL_SECONDS = 600
+
+
+class BearerAuthMiddleware(BaseHTTPMiddleware):
+    """Require a private bearer token for every route except the health check."""
+
+    async def dispatch(self, request: StarletteRequest, call_next):
+        if request.url.path == "/healthz":
+            return JSONResponse({"status": "ok"})
+        expected = os.environ.get("DEVTOOLS_API_TOKEN", "")
+        supplied = request.headers.get("authorization", "")
+        if not expected or not hmac.compare_digest(supplied, f"Bearer {expected}"):
+            return JSONResponse(
+                {"error": "unauthorized"},
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return await call_next(request)
+
+
+def create_app():
+    """Create the MCP HTTP app with bearer-token protection."""
+    app = mcp.streamable_http_app()
+    app.add_middleware(BearerAuthMiddleware)
+    return app
 
 
 def _github_request(method: str, url: str, payload: dict | None = None) -> dict:
@@ -259,4 +287,12 @@ def apply_github_file_change(approval_token: str, confirmation: str) -> dict:
 
 
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    if not os.environ.get("DEVTOOLS_API_TOKEN"):
+        raise RuntimeError("DEVTOOLS_API_TOKEN must be configured before starting the server.")
+    uvicorn.run(
+        create_app(),
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "3000")),
+        proxy_headers=True,
+        forwarded_allow_ips="*",
+    )
