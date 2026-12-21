@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import binascii
 import base64
 import difflib
 import hashlib
@@ -17,7 +18,7 @@ from mcp.server.fastmcp import FastMCP
 mcp = FastMCP(
     "ChatGPT DevTools",
     host="0.0.0.0",
-    port=3000,
+    port=int(os.environ.get("PORT", "3000")),
     stateless_http=True,
     json_response=True,
 )
@@ -95,7 +96,7 @@ def _read_approval_token(token: str) -> dict:
             raise ValueError("Approval token signature is invalid.")
         padded = payload + "=" * (-len(payload) % 4)
         data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
-    except (ValueError, KeyError, json.JSONDecodeError) as exc:
+    except (ValueError, KeyError, json.JSONDecodeError, binascii.Error) as exc:
         raise ValueError("Approval token is invalid.") from exc
 
     if int(data.get("expires_at", 0)) < int(time.time()):
