@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: chatgpt-devtools
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_ALLOWED_REPOS
+        value: alasdeperiquito-sketch/ChatGPT-DevTools
+      - key: DEVTOOLS_API_TOKEN
+        generateValue: true
+      - key: DEVTOOLS_APPROVAL_SECRET
+        generateValue: true
